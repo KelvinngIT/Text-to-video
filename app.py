@@ -71,7 +71,7 @@ def register_user(email: str, password: str) -> tuple[bool, str]:
     if not email or "@" not in email:
         return False, "Please enter a valid email address."
     if email in users:
-        return False, "This email is already regihstered."
+        return False, "This email is already registered."
     if len(password) < 6:
         return False, "Password must be at least 6 characters."
     
@@ -624,91 +624,89 @@ def create_quadratic_form_3d(a=1.0, b=1.0, c=-1.0, resolution=60):
     fig.tight_layout()
     return fig
 
-# ==================== SESSION STATE ====================
-defaults = {
-    "logged_in": False,
-    "user_email": None,
-    "code_sent": False,
-    "verification_code": None,
-    "pending_email": None,
-    "unlocked_bytes": None,
-    "unlocked_name": None,
-    "df": None,
-    "combined_df": None,
-}
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+# ====================== SESSION STATE ======================
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+if "user_email" not in st.session_state:
+    st.session_state.user_email = None
+if "video_path" not in st.session_state:
+    st.session_state.video_path = None
+if "processed_image" not in st.session_state:
+    st.session_state.processed_image = None
+if "tts_audio_path" not in st.session_state:
+    st.session_state.tts_audio_path = None
+if "extracted_text" not in st.session_state:
+    st.session_state.extracted_text = ""
+if "scrape_result" not in st.session_state:
+    st.session_state.scrape_result = None
+if "pending_confirmation_email" not in st.session_state:
+    st.session_state.pending_confirmation_email = None
+if "pending_confirmation_code" not in st.session_state:
+    st.session_state.pending_confirmation_code = None
+if "translated_text" not in st.session_state:
+    st.session_state.translated_text = ""
 
-
-# ======================
-# Sidebar - Login
-# ======================
-st.sidebar.header("🔐 Login with Email")
-
-if not st.session_state.logged_in:
-    if not st.session_state.code_sent:
-        with st.sidebar.form("email_form"):
-            email = st.text_input("Email address", placeholder="you@example.com")
-            send_btn = st.form_submit_button("Send Verification Code", use_container_width=True, type="primary")
-            if send_btn:
-                email = email.strip().lower()
-                if not email:
-                    st.sidebar.error("Please enter your email.")
-                elif not is_valid_email(email):
-                    st.sidebar.error("Please enter a valid email address.")
-                else:
-                    code = generate_verification_code()
-                    st.session_state.verification_code = code
-                    st.session_state.pending_email = email
-                    st.session_state.code_sent = True
-                    st.rerun()
-    else:
-        st.sidebar.info(f"Code sent to:\n**{st.session_state.pending_email}**")
-        st.sidebar.warning(f"🧪 Demo Code: **{st.session_state.verification_code}**")
-
-        with st.sidebar.form("verify_form"):
-            user_code = st.text_input("Enter 6-digit verification code", max_chars=6)
-            col1, col2 = st.columns(2)
-            with col1:
-                verify_btn = st.form_submit_button("Verify & Login", use_container_width=True, type="primary")
-            with col2:
-                back_btn = st.form_submit_button("← Back", use_container_width=True)
-
-            if back_btn:
-                st.session_state.code_sent = False
-                st.session_state.verification_code = None
-                st.session_state.pending_email = None
-                st.rerun()
-
-            if verify_btn:
-                if user_code.strip() == st.session_state.verification_code:
+# ====================== AUTH UI ======================
+def show_auth_page():
+    st.title("🔐 Login / Register")
+    st.markdown("Please log in or create an account to use the app.")
+    
+    tab_login, tab_register, tab_confirm = st.tabs(["Login", "Register", "Confirm Email"])
+    
+    with tab_login:
+        with st.form("login_form"):
+            email = st.text_input("Email", key="login_email")
+            password = st.text_input("Password", type="password", key="login_pw")
+            submit = st.form_submit_button("Login", use_container_width=True)
+            if submit:
+                ok, msg = login_user(email, password)
+                if ok:
                     st.session_state.logged_in = True
-                    st.session_state.user_email = st.session_state.pending_email
-                    st.session_state.code_sent = False
-                    st.session_state.verification_code = None
-                    st.session_state.pending_email = None
+                    st.session_state.user_email = email.lower().strip()
+                    st.success(msg)
                     st.rerun()
                 else:
-                    st.sidebar.error("Incorrect verification code.")
-else:
-    st.sidebar.success(f"Logged in as:\n**{st.session_state.user_email}**")
-    if st.sidebar.button("Logout", use_container_width=True):
-        for key in defaults:
-            st.session_state[key] = defaults[key]
-        st.rerun()
-
-st.sidebar.markdown("---")
-st.sidebar.subheader("💖 Support the Writer")
-st.sidebar.markdown(
-    '''
-    <a href="https://www.buymeacoffee.com/itmasterngw" target="_blank">
-        <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" 
-             alt="Buy Me A Coffee" style="height: 60px !important; width: 217px !important;">
-    </a>
-    ''',
-    unsafe_allow_html=True
-)
+                    st.error(msg)
+    
+    with tab_register:
+        with st.form("register_form"):
+            email = st.text_input("Email", key="reg_email")
+            password = st.text_input("Password (min 6 chars)", type="password", key="reg_pw")
+            password2 = st.text_input("Confirm Password", type="password", key="reg_pw2")
+            submit = st.form_submit_button("Register", use_container_width=True)
+            if submit:
+                if password != password2:
+                    st.error("Passwords do not match.")
+                else:
+                    ok, result = register_user(email, password)
+                    if ok:
+                        st.session_state.pending_confirmation_email = email.lower().strip()
+                        st.session_state.pending_confirmation_code = result
+                        st.success("Registration successful! Please confirm your email.")
+                        st.info(f"**Demo Confirmation Code:** `{result}`  \n(In production this would be sent by email)")
+                        st.rerun()
+                    else:
+                        st.error(result)
+    
+    with tab_confirm:
+        st.markdown("Enter the confirmation code you received after registration.")
+        email = st.text_input(
+            "Email",
+            value=st.session_state.pending_confirmation_email or "",
+            key="confirm_email"
+        )
+        code = st.text_input("Confirmation Code", key="confirm_code")
+        if st.button("Confirm Email", use_container_width=True):
+            ok, msg = confirm_email(email, code)
+            if ok:
+                st.success(msg)
+                st.session_state.pending_confirmation_email = None
+                st.session_state.pending_confirmation_code = None
+            else:
+                st.error(msg)
+        
+        if st.session_state.pending_confirmation_code:
+            st.info(f"Last generated code (demo): `{st.session_state.pending_confirmation_code}`")
 
 # ====================== MAIN APP ======================
 if not st.session_state.logged_in:
